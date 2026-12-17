@@ -1,0 +1,150 @@
+#include "hardware/gpio.h"
+
+#include "config/config.h"
+#include "config/pins.h"
+
+namespace hw::gpio {
+
+static bool s_relayStates[kRelayCount] = {false, false, false, false, false};
+
+enum class BuzzerState : uint8_t { IDLE = 0, PENDING, ON, OFF };
+
+static portMUX_TYPE s_buzzerMux = portMUX_INITIALIZER_UNLOCKED;
+static BuzzerState s_buzzerState = BuzzerState::IDLE;
+static uint8_t s_buzzerRemaining = 0;
+static uint16_t s_buzzerOnMs = 0;
+static uint16_t s_buzzerOffMs = 0;
+static uint16_t s_buzzerFreqHz = 2000;
+static uint32_t s_buzzerPhaseStartMs = 0;
+
+void initAllSafe() {
+  for (uint8_t i = 0; i < kRelayCount; ++i) {
+    pinMode(relayPins[i], OUTPUT);
+    digitalWrite(relayPins[i], config::kRelayInactiveLevel);
+    s_relayStates[i] = false;
+  }
+
+  // Initialize LED 1-3 pins as INPUT_PULLUP for Lahan 1-3 Auto/Manual mode
+  // Normal (not triggered) = HIGH (MANUAL/blocked); Triggered = LOW (AUTO/allowed)
+  for (uint8_t i = 0; i < kLandValveCount; ++i) {
+    pinMode(landModePins[i], INPUT_PULLUP);
+  }
+  // Note: LED 4 (GPIO 45) is unused in this firmware.
+
+  pinMode(pins::buzzer, OUTPUT);
+  digitalWrite(pins::buzzer, LOW);
+
+  pinMode(pins::ultrasonic1Trigger, OUTPUT);
+  pinMode(pins::ultrasonic1Echo, INPUT);
+  pinMode(pins::ultrasonic2Trigger, OUTPUT);
+  pinMode(pins::ultrasonic2Echo, INPUT);
+  digitalWrite(pins::ultrasonic1Trigger, LOW);
+  digitalWrite(pins::ultrasonic2Trigger, LOW);
+}
+
+void setRelay(uint8_t relayIndex, bool enabled) {
+  if (relayIndex >= kRelayCount) {
+    return;
+  }
+  s_relayStates[relayIndex] = enabled;
+  digitalWrite(relayPins[relayIndex],
+               enabled ? config::kRelayActiveLevel : config::kRelayInactiveLevel);
+}
+
+bool getRelayState(uint8_t relayIndex) {
+  if (relayIndex >= kRelayCount) {
+    return false;
+  }
+  return s_relayStates[relayIndex];
+}
+
+void allRelaysOff() {
+  // Safety-first: turn off source/pump relays (4 & 5) before land valves (1..3)
+  setRelay(3, false);
+  setRelay(4, false);
+  setRelay(0, false);
+  setRelay(1, false);
+  setRelay(2, false);
+}
+
+bool isLandAutoMode(uint8_t landId) {
+  if (landId < 1 || landId > kLandValveCount) {
+    return false;
+  }
+  return digitalRead(landModePins[landId - 1]) == LOW;
+}
+
+void triggerBuzzer(uint8_t count, uint16_t onMs, uint16_t offMs,
+                   uint16_t freqHz) {
+  if (count == 0 || onMs == 0) {
+    return;
+  }
+  portENTER_CRITICAL(&s_buzzerMux);
+  s_buzzerRemaining = count;
+  s_buzzerOnMs = onMs;
+  s_buzzerOffMs = offMs;
+  s_buzzerFreqHz = freqHz;
+  s_buzzerState = BuzzerState::PENDING;
+  portEXIT_CRITICAL(&s_buzzerMux);
+}
+
+void updateBuzzer() {
+  BuzzerState state;
+  uint8_t remaining;
+  uint16_t onMs;
+  uint16_t offMs;
+  uint16_t freqHz;
+  uint32_t phaseStartMs;
+
+  portENTER_CRITICAL(&s_buzzerMux);
+  state = s_buzzerState;
+  remaining = s_buzzerRemaining;
+  onMs = s_buzzerOnMs;
+  offMs = s_buzzerOffMs;
+  freqHz = s_buzzerFreqHz;
+  phaseStartMs = s_buzzerPhaseStartMs;
+  portEXIT_CRITICAL(&s_buzzerMux);
+
+  const uint32_t nowMs = millis();
+
+  if (state == BuzzerState::PENDING) {
+    tone(pins::buzzer, freqHz);
+    portENTER_CRITICAL(&s_buzzerMux);
+    s_buzzerState = BuzzerState::ON;
+    s_buzzerPhaseStartMs = nowMs;
+    portEXIT_CRITICAL(&s_buzzerMux);
+  } else if (state == BuzzerState::ON) {
+    if (static_cast<uint32_t>(nowMs - phaseStartMs) >= onMs) {
+      noTone(pins::buzzer);
+      digitalWrite(pins::buzzer, LOW);
+      remaining = (remaining > 0) ? (remaining - 1) : 0;
+
+      portENTER_CRITICAL(&s_buzzerMux);
+      s_buzzerRemaining = remaining;
+      if (remaining == 0) {
+        s_buzzerState = BuzzerState::IDLE;
+      } else {
+        s_buzzerState = BuzzerState::OFF;
+        s_buzzerPhaseStartMs = nowMs;
+      }
+      portEXIT_CRITICAL(&s_buzzerMux);
+    }
+  } else if (state == BuzzerState::OFF) {
+    if (static_cast<uint32_t>(nowMs - phaseStartMs) >= offMs) {
+      tone(pins::buzzer, freqHz);
+      portENTER_CRITICAL(&s_buzzerMux);
+      s_buzzerState = BuzzerState::ON;
+      s_buzzerPhaseStartMs = nowMs;
+      portEXIT_CRITICAL(&s_buzzerMux);
+    }
+  }
+}
+
+bool isBuzzerIdle() {
+  portENTER_CRITICAL(&s_buzzerMux);
+  const bool idle = (s_buzzerState == BuzzerState::IDLE);
+  portEXIT_CRITICAL(&s_buzzerMux);
+  return idle;
+}
+
+}  // namespace hw::gpio
