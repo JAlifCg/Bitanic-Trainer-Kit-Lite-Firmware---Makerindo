@@ -4,6 +4,7 @@
 #include "control/safety.h"
 #include "hardware/gpio.h"
 #include "hardware/valve.h"
+#include "network/mqtt_client.h"
 
 namespace control {
 
@@ -43,6 +44,7 @@ bool IrrigationController::triggerWatering(uint8_t landId,
   m_durationMs = durationSeconds * 1000UL;
   m_phaseStartMs = millis();
   m_state = ControllerState::OPENING_LAND_VALVE;
+  network::mqtt::requestStatusPublish();
 
   Serial.printf(
       "[IRRIGATION] Mulai: Lahan %u (Relay %u ON), sumber=%s, durasi=%lu dtk. "
@@ -67,6 +69,7 @@ void IrrigationController::stopWatering() {
     m_activeLand = 0;
     m_activeScheduleId = 0;
     m_activeSource = hw::pump::WaterSource::NONE;
+    network::mqtt::requestStatusPublish();
     Serial.println(F("[IRRIGATION] Penyiraman dihentikan sebelum pompa aktif."));
     return;
   }
@@ -75,6 +78,7 @@ void IrrigationController::stopWatering() {
   hw::pump::stopAllSources();
   m_phaseStartMs = millis();
   m_state = ControllerState::STOPPING_SOURCE_VALVE;
+  network::mqtt::requestStatusPublish();
   Serial.printf(
       "[IRRIGATION] Valve pompa OFF. Menunggu interlock %lu ms sebelum "
       "menutup valve Lahan %u...\n",
@@ -88,6 +92,7 @@ void IrrigationController::emergencyStop(const char* reason) {
   m_activeScheduleId = 0;
   m_activeSource = hw::pump::WaterSource::NONE;
   m_durationMs = 0;
+  network::mqtt::requestStatusPublish();
 }
 
 void IrrigationController::update() {
@@ -116,6 +121,7 @@ void IrrigationController::update() {
         hw::gpio::triggerBuzzer(1, 1000, 0);
         m_phaseStartMs = nowMs;
         m_state = ControllerState::WATERING;
+        network::mqtt::requestStatusPublish();
         Serial.printf(
             "[IRRIGATION] Interlock selesai -> Valve %s + Pompa ON selama %lu "
             "detik.\n",
@@ -150,6 +156,7 @@ void IrrigationController::update() {
         m_activeScheduleId = 0;
         m_activeSource = hw::pump::WaterSource::NONE;
         m_durationMs = 0;
+        network::mqtt::requestStatusPublish();
       }
       break;
   }

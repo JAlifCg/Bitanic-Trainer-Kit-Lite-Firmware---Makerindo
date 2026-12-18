@@ -3,6 +3,7 @@
 #include "config/config.h"
 #include "config/pins.h"
 #include "control/irrigation.h"
+#include "control/safety.h"
 #include "control/scheduler.h"
 #include "hardware/gpio.h"
 #include "network/mqtt_client.h"
@@ -25,22 +26,69 @@ struct ControlCommand {
   hw::pump::WaterSource source;
   storage::ScheduleSet scheduleSet;
   char messageId[64];
+  char commandId[64];
+  char relayKey[40];
 };
 
 static QueueHandle_t s_cmdQueue = nullptr;
 static TaskHandle_t s_taskHandle = nullptr;
 
+static const char* classifyRejectionReason(uint8_t landId,
+                                           uint32_t durationSeconds) {
+  if (control::safety::isFaulted()) {
+    return "faulted";
+  }
+  if (!control::irrigationController.isIdle()) {
+    return "busy";
+  }
+  if (landId < 1 || landId > kLandValveCount) {
+    return "invalid_slot";
+  }
+  if (!hw::gpio::isLandAutoMode(landId)) {
+    return "switch_not_auto";
+  }
+  if (durationSeconds < config::kMinWateringDurationSec ||
+      durationSeconds > config::kMaxWateringDurationSec) {
+    return "invalid_duration";
+  }
+  return "rejected";
+}
+
 static void processCommand(const ControlCommand& cmd) {
   switch (cmd.type) {
-    case CommandType::START_WATERING:
-      control::irrigationController.triggerWatering(cmd.landId,
-                                                    cmd.durationSeconds,
-                                                    cmd.source, 0);
+    case CommandType::START_WATERING: {
+      const bool ok = control::irrigationController.triggerWatering(
+          cmd.landId, cmd.durationSeconds, cmd.source, 0);
+      if (cmd.commandId[0] != '\0') {
+        if (ok) {
+          network::mqtt::enqueueCommandAck(cmd.commandId, cmd.relayKey, true,
+                                           true, nullptr);
+        } else {
+          const char* reason =
+              classifyRejectionReason(cmd.landId, cmd.durationSeconds);
+          network::mqtt::enqueueCommandAck(cmd.commandId, cmd.relayKey, false,
+                                           false, reason);
+          network::mqtt::requestStatusPublish();
+        }
+      }
       break;
+    }
 
-    case CommandType::STOP_WATERING:
-      control::irrigationController.stopWatering();
+    case CommandType::STOP_WATERING: {
+      const uint8_t activeLand = control::irrigationController.getActiveLand();
+      if (cmd.landId == 0 || activeLand == cmd.landId ||
+          control::irrigationController.isIdle()) {
+        control::irrigationController.stopWatering();
+        if (cmd.commandId[0] != '\0') {
+          network::mqtt::enqueueCommandAck(cmd.commandId, cmd.relayKey, true,
+                                           false, nullptr);
+        }
+      } else if (cmd.commandId[0] != '\0') {
+        network::mqtt::enqueueCommandAck(cmd.commandId, cmd.relayKey, false,
+                                         true, "slot_not_active");
+      }
       break;
+    }
 
     case CommandType::EMERGENCY_STOP:
       control::irrigationController.emergencyStop("Perintah stop darurat");
@@ -54,6 +102,7 @@ static void processCommand(const ControlCommand& cmd) {
       if (cmd.relayIndex < kRelayCount) {
         const bool next = !hw::gpio::getRelayState(cmd.relayIndex);
         hw::gpio::setRelay(cmd.relayIndex, next);
+        network::mqtt::requestStatusPublish();
         Serial.printf("Relay %u (GPIO%u): %s\n", cmd.relayIndex + 1,
                       relayPins[cmd.relayIndex], next ? "ON" : "OFF");
       }
@@ -74,15 +123,16 @@ static void processCommand(const ControlCommand& cmd) {
                 : "COMMITTED";
         snprintf(tx.status, sizeof(tx.status), "%s", statusStr);
         storage.saveLastTransaction(tx);
-        network::mqtt::publishScheduleAck(cmd.messageId, cmd.scheduleSet.revision,
-                                          statusStr, cmd.scheduleSet.count);
-        network::mqtt::publishScheduleStatus();
+        network::mqtt::enqueueScheduleAck(cmd.messageId,
+                                          cmd.scheduleSet.revision, statusStr,
+                                          cmd.scheduleSet.count);
+        network::mqtt::requestScheduleStatusPublish();
       } else {
         snprintf(tx.status, sizeof(tx.status), "FAILED");
         storage.saveLastTransaction(tx);
-        network::mqtt::publishScheduleAck(cmd.messageId, cmd.scheduleSet.revision,
-                                          "FAILED", 0, "NVS_WRITE_ERROR",
-                                          "Gagal menyimpan/verifikasi NVS");
+        network::mqtt::enqueueScheduleAck(
+            cmd.messageId, cmd.scheduleSet.revision, "FAILED", 0,
+            "NVS_WRITE_ERROR", "Gagal menyimpan/verifikasi NVS");
       }
       break;
     }
@@ -93,6 +143,11 @@ static void controlTaskLoop(void* param) {
   (void)param;
   ControlCommand cmd{};
   for (;;) {
+    hw::gpio::updateLandModeInputs();
+    if (hw::gpio::consumeLandModeChanged()) {
+      network::mqtt::requestStatusPublish();
+    }
+
     while (xQueueReceive(s_cmdQueue, &cmd, 0) == pdTRUE) {
       processCommand(cmd);
     }
@@ -115,7 +170,8 @@ void startTask() {
 }
 
 bool enqueueStartWatering(uint8_t landId, uint32_t durationSeconds,
-                          hw::pump::WaterSource source) {
+                          hw::pump::WaterSource source, const char* commandId,
+                          const char* relayKey) {
   if (s_cmdQueue == nullptr) {
     return false;
   }
@@ -124,15 +180,23 @@ bool enqueueStartWatering(uint8_t landId, uint32_t durationSeconds,
   cmd.landId = landId;
   cmd.durationSeconds = durationSeconds;
   cmd.source = source;
+  snprintf(cmd.commandId, sizeof(cmd.commandId), "%s",
+           commandId ? commandId : "");
+  snprintf(cmd.relayKey, sizeof(cmd.relayKey), "%s", relayKey ? relayKey : "");
   return xQueueSend(s_cmdQueue, &cmd, pdMS_TO_TICKS(50)) == pdTRUE;
 }
 
-bool enqueueStopWatering() {
+bool enqueueStopWatering(uint8_t landId, const char* commandId,
+                         const char* relayKey) {
   if (s_cmdQueue == nullptr) {
     return false;
   }
   ControlCommand cmd{};
   cmd.type = CommandType::STOP_WATERING;
+  cmd.landId = landId;
+  snprintf(cmd.commandId, sizeof(cmd.commandId), "%s",
+           commandId ? commandId : "");
+  snprintf(cmd.relayKey, sizeof(cmd.relayKey), "%s", relayKey ? relayKey : "");
   return xQueueSend(s_cmdQueue, &cmd, pdMS_TO_TICKS(50)) == pdTRUE;
 }
 

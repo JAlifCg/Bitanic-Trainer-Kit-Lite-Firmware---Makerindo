@@ -1,5 +1,9 @@
 #include "hardware/sensors_diag.h"
 
+#include <DHT.h>
+#include <algorithm>
+#include <cmath>
+
 #include "config/config.h"
 #include "config/pins.h"
 
@@ -7,6 +11,11 @@ namespace hw::diag {
 
 static HardwareSerial s_gpsSerial(2);
 static HardwareSerial s_rs485Serial(0);
+static DHT s_dht(pins::dht22, DHT22);
+static bool s_dhtInitialized = false;
+static uint32_t s_lastDhtReadMs = 0;
+static DhtReading s_lastDhtReading = {};
+static bool s_hasLastDhtReading = false;
 
 static float readDistanceCm(uint8_t triggerPin, uint8_t echoPin) {
   digitalWrite(triggerPin, LOW);
@@ -37,13 +46,63 @@ void initUarts() {
                       pins::rs485Tx);
 }
 
+void initDht() {
+  s_dht.begin();
+  s_dhtInitialized = true;
+}
+
+static float readMedianDistanceCm(uint8_t triggerPin, uint8_t echoPin) {
+  float samples[3] = {-1.0F, -1.0F, -1.0F};
+  uint8_t validCount = 0;
+
+  for (uint8_t i = 0; i < 3; ++i) {
+    const float d = readDistanceCm(triggerPin, echoPin);
+    if (d >= 0.5F && d <= 400.0F) {
+      samples[validCount++] = d;
+    }
+    if (i < 2) {
+      vTaskDelay(pdMS_TO_TICKS(15));
+    }
+  }
+
+  if (validCount == 0) {
+    return -1.0F;
+  }
+  if (validCount == 1) {
+    return samples[0];
+  }
+  if (validCount == 2) {
+    return (samples[0] + samples[1]) * 0.5F;
+  }
+
+  // Sort 3 samples and return median
+  if (samples[0] > samples[1]) std::swap(samples[0], samples[1]);
+  if (samples[1] > samples[2]) std::swap(samples[1], samples[2]);
+  if (samples[0] > samples[1]) std::swap(samples[0], samples[1]);
+  return samples[1];
+}
+
 void readUltrasonics() {
-  printDistance("Ultrasonic 1",
-                readDistanceCm(pins::ultrasonic1Trigger,
-                               pins::ultrasonic1Echo));
-  printDistance("Ultrasonic 2",
-                readDistanceCm(pins::ultrasonic2Trigger,
-                               pins::ultrasonic2Echo));
+  printDistance("Ultrasonic 1 (Air)",
+                readMedianDistanceCm(pins::ultrasonic1Trigger,
+                                     pins::ultrasonic1Echo));
+  printDistance("Ultrasonic 2 (Pupuk)",
+                readMedianDistanceCm(pins::ultrasonic2Trigger,
+                                     pins::ultrasonic2Echo));
+}
+
+bool readUltrasonicsData(UltrasonicReading& reading) {
+  reading.waterDistanceCm =
+      readMedianDistanceCm(pins::ultrasonic1Trigger, pins::ultrasonic1Echo);
+  reading.waterValid = (reading.waterDistanceCm >= 0.5F);
+
+  vTaskDelay(pdMS_TO_TICKS(20));
+
+  reading.fertilizerDistanceCm =
+      readMedianDistanceCm(pins::ultrasonic2Trigger, pins::ultrasonic2Echo);
+  reading.fertilizerValid = (reading.fertilizerDistanceCm >= 0.5F);
+
+  return reading.waterValid || reading.fertilizerValid;
 }
 
 static void listenUart(HardwareSerial& uart, const char* label, uint32_t durationMs) {
@@ -177,6 +236,42 @@ void readAndPrintNpk() {
     Serial.printf("Nitrogen (N)     : %u mg/kg\n", reading.nitrogenMgKg);
     Serial.printf("Fosfor (P)       : %u mg/kg\n", reading.phosphorusMgKg);
     Serial.printf("Kalium (K)       : %u mg/kg\n", reading.potassiumMgKg);
+  }
+}
+
+bool readDht22(DhtReading& reading) {
+  if (!s_dhtInitialized) {
+    initDht();
+  }
+
+  const uint32_t nowMs = millis();
+  if (s_hasLastDhtReading &&
+      static_cast<uint32_t>(nowMs - s_lastDhtReadMs) < 2000UL) {
+    reading = s_lastDhtReading;
+    return true;
+  }
+
+  const float hum = s_dht.readHumidity();
+  const float temp = s_dht.readTemperature();
+  if (std::isnan(hum) || std::isnan(temp)) {
+    Serial.println(F("[DHT22] Gagal membaca suhu/kelembapan udara (NaN)."));
+    return false;
+  }
+
+  s_lastDhtReadMs = nowMs;
+  s_lastDhtReading.airTemperatureC = temp;
+  s_lastDhtReading.airHumidityPercent = hum;
+  s_hasLastDhtReading = true;
+  reading = s_lastDhtReading;
+  return true;
+}
+
+void readAndPrintDht22() {
+  DhtReading reading = {};
+  if (readDht22(reading)) {
+    Serial.println(F("=== Pembacaan Sensor Udara DHT22 ==="));
+    Serial.printf("Suhu udara       : %.1f C\n", reading.airTemperatureC);
+    Serial.printf("Kelembapan udara : %.1f %%\n", reading.airHumidityPercent);
   }
 }
 

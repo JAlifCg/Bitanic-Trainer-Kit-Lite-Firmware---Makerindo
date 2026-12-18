@@ -6,7 +6,6 @@ namespace network::wifi {
 
 void init();
 bool connectSaved();
-void startConfigPortal();
 void update();
 bool isConnected();
 void printStatus();

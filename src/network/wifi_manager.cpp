@@ -1,7 +1,7 @@
 #include "network/wifi_manager.h"
 
+#include <MakerindoWiFiManager.h>
 #include <WiFi.h>
-#include <WiFiManager.h>
 
 #include "config/config.h"
 #include "hardware/gpio.h"
@@ -9,22 +9,20 @@
 
 namespace network::wifi {
 
-static WiFiManager s_wifiManager;
-static uint32_t s_lastReconnectAttemptMs = 0;
-static bool s_portalRequested = false;
+static MakerindoWiFiManager s_wifiManager;
 static bool s_wasConnected = false;
+static bool s_wasApActive = false;
 
-static void onApBroadcasting(WiFiManager* mgr) {
-  Serial.printf("[WiFi] WiFiManager broadcasting AP: %s (IP %s)\n",
-                mgr->getConfigPortalSSID().c_str(),
-                WiFi.softAPIP().toString().c_str());
-  // Buzzer beep 2 kali saat WiFiManager mulai broadcast
+static void handleApActivatedTransition() {
+  Serial.printf("[WiFi] MakerindoWiFiManager AP aktif: %s (http://%s)\n",
+                config::kWifiApName, s_wifiManager.accessPointIP().c_str());
+  // Buzzer beep 2 kali saat AP konfigurasi mulai broadcast
   hw::gpio::triggerBuzzer(2, 150, 150);
 }
 
 static void handleConnectedTransition() {
   Serial.printf("[WiFi] Terhubung ke %s, IP %s\n", WiFi.SSID().c_str(),
-                WiFi.localIP().toString().c_str());
+                s_wifiManager.localIP().c_str());
   // Buzzer bunyi 2 detik saat WiFi berhasil konek
   hw::gpio::triggerBuzzer(1, 2000, 0);
   // Sinkronkan RTC dari NTP setiap kali WiFi baru terhubung
@@ -32,70 +30,68 @@ static void handleConnectedTransition() {
 }
 
 void init() {
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  s_wifiManager.setConnectTimeout(config::kWifiConnectTimeoutSec);
-  s_wifiManager.setConfigPortalTimeout(config::kWifiPortalTimeoutSec);
-  s_wifiManager.setAPCallback(onApBroadcasting);
+  s_wasConnected = false;
+  s_wasApActive = false;
 }
 
 bool connectSaved() {
-  Serial.println(F("[WiFi] Mencoba koneksi ke SSID tersimpan..."));
-  if (s_wifiManager.autoConnect(config::kWifiApName)) {
+  Serial.println(F("[WiFi] Mencoba koneksi ke SSID tersimpan (MakerindoWiFiManager)..."));
+  s_wifiManager.begin(config::kWifiApName, config::kWifiApPassword,
+                      config::kWifiPrefsNamespace,
+                      config::kWifiConnectTimeoutMs);
+
+  const bool connectedNow = s_wifiManager.isConnected();
+  const bool apActiveNow = ((WiFi.getMode() & WIFI_AP) != 0);
+
+  if (connectedNow) {
     s_wasConnected = true;
+    s_wasApActive = false;
     handleConnectedTransition();
     return true;
   }
 
   s_wasConnected = false;
-  Serial.println(F("[WiFi] Koneksi/portal timeout; berjalan dalam mode offline-first."));
+  if (apActiveNow) {
+    s_wasApActive = true;
+    handleApActivatedTransition();
+  }
+  Serial.println(F("[WiFi] Belum terhubung; portal lokal aktif & scheduler tetap berjalan offline-first."));
   return false;
 }
 
-void startConfigPortal() {
-  s_portalRequested = true;
-}
-
 void update() {
-  if (s_portalRequested) {
-    s_portalRequested = false;
-    Serial.printf("[WiFi] Membuka WiFiManager Portal (%s)...\n",
-                  config::kWifiApName);
-    if (s_wifiManager.startConfigPortal(config::kWifiApName)) {
-      s_wasConnected = true;
-      handleConnectedTransition();
-    } else {
-      Serial.println(F("[WiFi] Portal ditutup/timeout."));
-    }
-    return;
+  s_wifiManager.loop();
+
+  const bool connectedNow = s_wifiManager.isConnected();
+  const bool apActiveNow = ((WiFi.getMode() & WIFI_AP) != 0);
+
+  if (apActiveNow && !s_wasApActive) {
+    s_wasApActive = true;
+    handleApActivatedTransition();
+  } else if (!apActiveNow) {
+    s_wasApActive = false;
   }
 
-  const bool connectedNow = (WiFi.status() == WL_CONNECTED);
   if (connectedNow && !s_wasConnected) {
     s_wasConnected = true;
     handleConnectedTransition();
-    return;
-  }
-
-  if (!connectedNow) {
+  } else if (!connectedNow) {
     s_wasConnected = false;
-    const uint32_t nowMs = millis();
-    if (static_cast<uint32_t>(nowMs - s_lastReconnectAttemptMs) >= 15000UL) {
-      s_lastReconnectAttemptMs = nowMs;
-      WiFi.reconnect();
-    }
   }
 }
 
 bool isConnected() {
-  return WiFi.status() == WL_CONNECTED;
+  return s_wifiManager.isConnected();
 }
 
 void printStatus() {
   if (isConnected()) {
     Serial.printf("WiFi: CONNECTED | SSID=%s | IP=%s | RSSI=%d dBm\n",
-                  WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
+                  WiFi.SSID().c_str(), s_wifiManager.localIP().c_str(),
                   WiFi.RSSI());
+  } else if ((WiFi.getMode() & WIFI_AP) != 0) {
+    Serial.printf("WiFi: AP PORTAL (%s @ %s) - Offline mode\n",
+                  config::kWifiApName, s_wifiManager.accessPointIP().c_str());
   } else {
     Serial.println(F("WiFi: DISCONNECTED (Offline mode)"));
   }

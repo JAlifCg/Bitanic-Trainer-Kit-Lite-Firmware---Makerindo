@@ -22,9 +22,10 @@ void setup() {
   // 2. Safe initialization: all 5 relays OFF (LOW), buzzer safe
   hw::gpio::initAllSafe();
 
-  // 3. Initialize optional diagnostic UARTs (GPS & RS485 NPK)
-  // Note: DHT22, Soil Moisture, and LED 1-4 are unused in this firmware.
+  // 3. Initialize UARTs (GPS & RS485 NPK) and DHT22 ambient air sensor
+  // Note: Analog Soil Moisture (GPIO 4/5) and LED 4 (GPIO 45) remain unused.
   hw::diag::initUarts();
+  hw::diag::initDht();
 
   // 4. Initialize I2C & RTC DS3231
   hw::rtc::init();
@@ -66,9 +67,31 @@ void loop() {
     }
   }
 
+  const uint32_t nowMs = millis();
+
+  // Check MQTT connection: if WiFi is up but MQTT stays disconnected for 10s, flip-flop buzzer 5x (once per incident)
+  static bool mqttDisconnectedTracked = false;
+  static uint32_t mqttDisconnectedSinceMs = 0;
+  static bool mqttDisconnectAlertPlayed = false;
+  if (network::mqtt::isConnected() || !network::wifi::isConnected()) {
+    mqttDisconnectedTracked = false;
+    mqttDisconnectAlertPlayed = false;
+  } else {
+    if (!mqttDisconnectedTracked) {
+      mqttDisconnectedTracked = true;
+      mqttDisconnectedSinceMs = nowMs;
+    } else if (!mqttDisconnectAlertPlayed &&
+               static_cast<uint32_t>(nowMs - mqttDisconnectedSinceMs) >= 10000UL &&
+               hw::gpio::isBuzzerIdle()) {
+      mqttDisconnectAlertPlayed = true;
+      Serial.println(
+          F("[MQTT] PERINGATAN: Broker MQTT tidak terhubung selama 10 detik!"));
+      hw::gpio::triggerBuzzer(5, 250, 250);
+    }
+  }
+
   // Periodic output-only status log every 30 seconds
   static uint32_t lastStatusPrintMs = 0;
-  const uint32_t nowMs = millis();
   if (static_cast<uint32_t>(nowMs - lastStatusPrintMs) >= 30000UL) {
     lastStatusPrintMs = nowMs;
     debug::serial::printSystemStatus();

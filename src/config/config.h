@@ -4,9 +4,9 @@
 
 namespace config {
 
-// Device Identity
+// Device Identity (SAMAKAN persis dengan serial_number / code unit di Web LMS Bitanic)
 constexpr const char* kDeviceId = "ESP32S3_001";
-constexpr const char* kFirmwareVersion = "1.2.0";
+constexpr const char* kFirmwareVersion = "1.3.0";
 
 // Relay Logic (verified Active-HIGH from reference main.cpp & PC817+BC547 schematic)
 constexpr uint8_t kRelayActiveLevel = HIGH;
@@ -14,23 +14,27 @@ constexpr uint8_t kRelayInactiveLevel = LOW;
 
 // Irrigation Interlock & Safety Limits
 constexpr uint32_t kInterlockDelayMs = 1000UL;        // 1 second between land valve & pump/source valve
+constexpr uint32_t kSwitchDebounceMs = 50UL;          // Debounce for Auto/Non-Auto selector inputs
 constexpr uint32_t kMinWateringDurationSec = 1UL;
 constexpr uint32_t kMaxWateringDurationSec = 1800UL;  // 30 minutes safety cap
 
 // Timezone (UTC+7)
 constexpr long kUtcOffsetSeconds = 7L * 3600L;
 
-// WiFi Manager
+// MakerindoWiFiManager
 constexpr const char* kWifiApName = "Bitanic-Smart-Irrigation";
-constexpr uint32_t kWifiConnectTimeoutSec = 20;
-constexpr uint32_t kWifiPortalTimeoutSec = 180;
+constexpr const char* kWifiApPassword = "";           // Kosong = AP terbuka, atau isi 8..63 karakter
+constexpr const char* kWifiPrefsNamespace = "wifi-config";
+constexpr uint32_t kWifiConnectTimeoutMs = 20000UL;
 
-// Private MQTT Broker (configure before deployment)
-constexpr const char* kMqttBrokerHost = "192.168.1.100";
+// MQTT Broker (sesuaikan host & kredensial lokal sebelum upload ke ESP32)
+constexpr const char* kMqttTopicPrefix = "bitanic";
+constexpr const char* kMqttBrokerHost = "103.117.56.32";
 constexpr uint16_t kMqttBrokerPort = 1883;
 constexpr const char* kMqttUsername = "";
 constexpr const char* kMqttPassword = "";
 constexpr uint32_t kMqttReconnectIntervalMs = 5000UL;
+constexpr uint32_t kStatusHeartbeatMs = 15000UL;
 constexpr uint32_t kTelemetryIntervalMs = 10000UL;
 
 // Schedule Storage (NVS)

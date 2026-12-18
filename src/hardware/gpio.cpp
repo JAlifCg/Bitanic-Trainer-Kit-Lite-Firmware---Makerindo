@@ -5,7 +5,12 @@
 
 namespace hw::gpio {
 
+static portMUX_TYPE s_gpioMux = portMUX_INITIALIZER_UNLOCKED;
 static bool s_relayStates[kRelayCount] = {false, false, false, false, false};
+static bool s_rawAutoStates[kLandValveCount] = {false, false, false};
+static bool s_debouncedAutoStates[kLandValveCount] = {false, false, false};
+static uint32_t s_lastSwitchSampleMs[kLandValveCount] = {0, 0, 0};
+static bool s_landModeChanged = false;
 
 enum class BuzzerState : uint8_t { IDLE = 0, PENDING, ON, OFF };
 
@@ -24,11 +29,17 @@ void initAllSafe() {
     s_relayStates[i] = false;
   }
 
-  // Initialize LED 1-3 pins as INPUT_PULLUP for Lahan 1-3 Auto/Manual mode
-  // Normal (not triggered) = HIGH (MANUAL/blocked); Triggered = LOW (AUTO/allowed)
+  // Initialize LED 1-3 pins as INPUT_PULLUP for Lahan 1-3 Auto/Non-Auto mode
+  // LOW = AUTO (Web & schedule allowed); HIGH = MANUAL or OFF (blocked)
+  const uint32_t nowMs = millis();
   for (uint8_t i = 0; i < kLandValveCount; ++i) {
     pinMode(landModePins[i], INPUT_PULLUP);
+    const bool isAuto = (digitalRead(landModePins[i]) == LOW);
+    s_rawAutoStates[i] = isAuto;
+    s_debouncedAutoStates[i] = isAuto;
+    s_lastSwitchSampleMs[i] = nowMs;
   }
+  s_landModeChanged = false;
   // Note: LED 4 (GPIO 45) is unused in this firmware.
 
   pinMode(pins::buzzer, OUTPUT);
@@ -46,7 +57,9 @@ void setRelay(uint8_t relayIndex, bool enabled) {
   if (relayIndex >= kRelayCount) {
     return;
   }
+  portENTER_CRITICAL(&s_gpioMux);
   s_relayStates[relayIndex] = enabled;
+  portEXIT_CRITICAL(&s_gpioMux);
   digitalWrite(relayPins[relayIndex],
                enabled ? config::kRelayActiveLevel : config::kRelayInactiveLevel);
 }
@@ -55,7 +68,10 @@ bool getRelayState(uint8_t relayIndex) {
   if (relayIndex >= kRelayCount) {
     return false;
   }
-  return s_relayStates[relayIndex];
+  portENTER_CRITICAL(&s_gpioMux);
+  const bool state = s_relayStates[relayIndex];
+  portEXIT_CRITICAL(&s_gpioMux);
+  return state;
 }
 
 void allRelaysOff() {
@@ -67,11 +83,46 @@ void allRelaysOff() {
   setRelay(2, false);
 }
 
+void updateLandModeInputs() {
+  const uint32_t nowMs = millis();
+  for (uint8_t i = 0; i < kLandValveCount; ++i) {
+    const bool readingAuto = (digitalRead(landModePins[i]) == LOW);
+    if (readingAuto != s_rawAutoStates[i]) {
+      s_rawAutoStates[i] = readingAuto;
+      s_lastSwitchSampleMs[i] = nowMs;
+      continue;
+    }
+
+    if (readingAuto != s_debouncedAutoStates[i] &&
+        static_cast<uint32_t>(nowMs - s_lastSwitchSampleMs[i]) >=
+            config::kSwitchDebounceMs) {
+      portENTER_CRITICAL(&s_gpioMux);
+      s_debouncedAutoStates[i] = readingAuto;
+      s_landModeChanged = true;
+      portEXIT_CRITICAL(&s_gpioMux);
+
+      Serial.printf("[GPIO] Saklar Lahan %u berubah -> %s\n", i + 1,
+                    readingAuto ? "AUTO" : "NON-AUTO (MANUAL/OFF)");
+    }
+  }
+}
+
+bool consumeLandModeChanged() {
+  portENTER_CRITICAL(&s_gpioMux);
+  const bool changed = s_landModeChanged;
+  s_landModeChanged = false;
+  portEXIT_CRITICAL(&s_gpioMux);
+  return changed;
+}
+
 bool isLandAutoMode(uint8_t landId) {
   if (landId < 1 || landId > kLandValveCount) {
     return false;
   }
-  return digitalRead(landModePins[landId - 1]) == LOW;
+  portENTER_CRITICAL(&s_gpioMux);
+  const bool isAuto = s_debouncedAutoStates[landId - 1];
+  portEXIT_CRITICAL(&s_gpioMux);
+  return isAuto;
 }
 
 void triggerBuzzer(uint8_t count, uint16_t onMs, uint16_t offMs,
