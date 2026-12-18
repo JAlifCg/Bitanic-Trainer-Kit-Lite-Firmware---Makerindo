@@ -81,13 +81,18 @@ void printSystemStatus() {
                 control::irrigationController.getStateString());
   if (!control::irrigationController.isIdle()) {
     const uint16_t schedId = control::irrigationController.getActiveScheduleId();
-    Serial.printf("Detail     : Lahan %u | Sumber: %s | Sisa: %lu s | Pemicu: %s\n",
-                  control::irrigationController.getActiveLand(),
+    Serial.printf("Detail     : Sumber=%s | Aktif=%u laci | Pemicu=%s\n",
                   hw::pump::sourceToString(
                       control::irrigationController.getActiveSource()),
-                  static_cast<unsigned long>(
-                      control::irrigationController.getRemainingSeconds()),
+                  control::irrigationController.getActiveLandCount(),
                   schedId > 0 ? "JADWAL" : "MANUAL/WEB");
+    for (uint8_t s = 1; s <= kLandValveCount; ++s) {
+      if (control::irrigationController.isLandActive(s)) {
+        Serial.printf("             - Lahan %u: sisa %lu s\n", s,
+                      static_cast<unsigned long>(
+                          control::irrigationController.getLandRemainingSeconds(s)));
+      }
+    }
   }
   Serial.printf("Saklar Lahan 1-3 : %s / %s / %s\n",
                 hw::gpio::isLandAutoMode(1) ? "AUTO" : "MANUAL",

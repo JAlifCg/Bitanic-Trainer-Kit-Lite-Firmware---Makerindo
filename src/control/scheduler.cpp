@@ -84,8 +84,8 @@ void LocalScheduler::evaluateSchedules() {
                                              sched.durationSeconds, src,
                                              sched.id)) {
       m_storage.setLastExecutedDate(sched.id, todayKey);
-      Serial.printf("[SCHEDULER] Jadwal ID %u dijalankan.\n", sched.id);
-      break;
+      Serial.printf("[SCHEDULER] Jadwal ID %u (Lahan %u) dijalankan.\n",
+                    sched.id, sched.valveId);
     }
   }
 }

@@ -10,11 +10,7 @@ bool openLandValve(uint8_t landId) {
     return false;
   }
 
-  // Enforce single-valve rule: close all other land valves first
-  for (uint8_t i = 0; i < kLandValveCount; ++i) {
-    const uint8_t currentId = i + 1;
-    hw::gpio::setRelay(i, currentId == landId);
-  }
+  hw::gpio::setRelay(landId - 1, true);
   return true;
 }
 
@@ -37,6 +33,16 @@ uint8_t getActiveLandValve() {
     }
   }
   return 0;
+}
+
+uint8_t getActiveLandMask() {
+  uint8_t mask = 0;
+  for (uint8_t i = 0; i < kLandValveCount; ++i) {
+    if (hw::gpio::getRelayState(i)) {
+      mask |= static_cast<uint8_t>(1U << i);
+    }
+  }
+  return mask;
 }
 
 bool isLandValveOpen(uint8_t landId) {

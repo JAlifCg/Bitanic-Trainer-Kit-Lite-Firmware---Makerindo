@@ -5,8 +5,7 @@
 namespace hw::valve {
 
 /**
- * @brief Open a single land valve (1..3 -> relay1..relay3).
- * Ensures mutually exclusive land valve activation (only 1 land valve open at a time).
+ * @brief Open a land valve (1..3 -> relay1..relay3) without closing other active land valves.
  */
 bool openLandValve(uint8_t landId);
 
@@ -16,9 +15,14 @@ bool openLandValve(uint8_t landId);
 void closeLandValve(uint8_t landId = 0);
 
 /**
- * @brief Returns active land valve ID (1..3), or 0 if all land valves are closed.
+ * @brief Returns first active land valve ID (1..3), or 0 if all land valves are closed.
  */
 uint8_t getActiveLandValve();
+
+/**
+ * @brief Returns bitmask of active land valves (bit 0 = Lahan 1, bit 1 = Lahan 2, bit 2 = Lahan 3).
+ */
+uint8_t getActiveLandMask();
 
 bool isLandValveOpen(uint8_t landId);
 

@@ -34,15 +34,24 @@ static QueueHandle_t s_cmdQueue = nullptr;
 static TaskHandle_t s_taskHandle = nullptr;
 
 static const char* classifyRejectionReason(uint8_t landId,
-                                           uint32_t durationSeconds) {
+                                           uint32_t durationSeconds,
+                                           hw::pump::WaterSource source) {
   if (control::safety::isFaulted()) {
     return "faulted";
   }
-  if (!control::irrigationController.isIdle()) {
-    return "busy";
+  if (control::irrigationController.getState() ==
+      control::ControllerState::STOPPING_SOURCE_VALVE) {
+    return "stopping";
   }
   if (landId < 1 || landId > kLandValveCount) {
     return "invalid_slot";
+  }
+  if (control::irrigationController.isLandActive(landId)) {
+    return "slot_already_active";
+  }
+  const auto activeSource = control::irrigationController.getActiveSource();
+  if (activeSource != hw::pump::WaterSource::NONE && activeSource != source) {
+    return "source_conflict";
   }
   if (!hw::gpio::isLandAutoMode(landId)) {
     return "switch_not_auto";
@@ -65,7 +74,7 @@ static void processCommand(const ControlCommand& cmd) {
                                            true, nullptr);
         } else {
           const char* reason =
-              classifyRejectionReason(cmd.landId, cmd.durationSeconds);
+              classifyRejectionReason(cmd.landId, cmd.durationSeconds, cmd.source);
           network::mqtt::enqueueCommandAck(cmd.commandId, cmd.relayKey, false,
                                            false, reason);
           network::mqtt::requestStatusPublish();
@@ -75,17 +84,17 @@ static void processCommand(const ControlCommand& cmd) {
     }
 
     case CommandType::STOP_WATERING: {
-      const uint8_t activeLand = control::irrigationController.getActiveLand();
-      if (cmd.landId == 0 || activeLand == cmd.landId ||
+      if (cmd.landId == 0 ||
+          control::irrigationController.isLandActive(cmd.landId) ||
           control::irrigationController.isIdle()) {
-        control::irrigationController.stopWatering();
+        control::irrigationController.stopWatering(cmd.landId);
         if (cmd.commandId[0] != '\0') {
           network::mqtt::enqueueCommandAck(cmd.commandId, cmd.relayKey, true,
                                            false, nullptr);
         }
       } else if (cmd.commandId[0] != '\0') {
         network::mqtt::enqueueCommandAck(cmd.commandId, cmd.relayKey, false,
-                                         true, "slot_not_active");
+                                         false, "slot_not_active");
       }
       break;
     }
