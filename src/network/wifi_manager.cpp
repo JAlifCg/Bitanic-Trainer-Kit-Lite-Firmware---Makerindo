@@ -84,6 +84,14 @@ bool isConnected() {
   return s_wifiManager.isConnected();
 }
 
+bool isPortalActive() {
+  return (WiFi.getMode() & WIFI_AP) != 0;
+}
+
+String getLocalIp() {
+  return s_wifiManager.localIP();
+}
+
 void printStatus() {
   if (isConnected()) {
     Serial.printf("WiFi: CONNECTED | SSID=%s | IP=%s | RSSI=%d dBm\n",
