@@ -102,9 +102,11 @@ void printSystemStatus() {
                 hw::gpio::getRelayState(0) ? "ON" : "OFF",
                 hw::gpio::getRelayState(1) ? "ON" : "OFF",
                 hw::gpio::getRelayState(2) ? "ON" : "OFF");
-  Serial.printf("Relay 4 (Air)    : %s | Relay 5 (Pupuk POC): %s\n",
-                hw::gpio::getRelayState(3) ? "ON" : "OFF",
-                hw::gpio::getRelayState(4) ? "ON" : "OFF");
+  Serial.printf("Relay 4 (Idle)   : %s\n",
+                hw::gpio::getRelayState(3) ? "ON" : "OFF");
+  Serial.printf("Relay 5 (Air)    : %s | Relay 6 (Pupuk POC): %s\n",
+                hw::gpio::getRelayState(4) ? "ON" : "OFF",
+                hw::gpio::getRelayState(5) ? "ON" : "OFF");
 
   Serial.println();
   Serial.println(F("[PEMBACAAN SENSOR LIVE]"));

@@ -19,11 +19,11 @@ void setup() {
   Serial.printf("\n[BOOT] Smart Irrigation ESP32-S3 (FW %s)\n",
                 config::kFirmwareVersion);
 
-  // 2. Safe initialization: all 5 relays OFF (LOW), buzzer safe
+  // 2. Safe initialization: all 6 relays OFF (LOW), buzzer safe
   hw::gpio::initAllSafe();
 
   // 3. Initialize UARTs (GPS & RS485 NPK) and DHT22 ambient air sensor
-  // Note: Analog Soil Moisture (GPIO 4/5) and LED 4 (GPIO 45) remain unused.
+  // Note: Analog Soil Moisture 2 (GPIO 5) and LED 4 (GPIO 45) remain unused.
   hw::diag::initUarts();
   hw::diag::initDht();
 

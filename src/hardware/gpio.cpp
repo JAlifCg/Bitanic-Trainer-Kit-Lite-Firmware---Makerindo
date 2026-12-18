@@ -6,7 +6,7 @@
 namespace hw::gpio {
 
 static portMUX_TYPE s_gpioMux = portMUX_INITIALIZER_UNLOCKED;
-static bool s_relayStates[kRelayCount] = {false, false, false, false, false};
+static bool s_relayStates[kRelayCount] = {false, false, false, false, false, false};
 static bool s_rawAutoStates[kLandValveCount] = {false, false, false};
 static bool s_debouncedAutoStates[kLandValveCount] = {false, false, false};
 static uint32_t s_lastSwitchSampleMs[kLandValveCount] = {0, 0, 0};
@@ -75,12 +75,13 @@ bool getRelayState(uint8_t relayIndex) {
 }
 
 void allRelaysOff() {
-  // Safety-first: turn off source/pump relays (4 & 5) before land valves (1..3)
-  setRelay(3, false);
+  // Safety-first: turn off source/pump relays (5 & 6) before land valves (1..3) and idle relay (4)
   setRelay(4, false);
+  setRelay(5, false);
   setRelay(0, false);
   setRelay(1, false);
   setRelay(2, false);
+  setRelay(3, false);
 }
 
 void updateLandModeInputs() {

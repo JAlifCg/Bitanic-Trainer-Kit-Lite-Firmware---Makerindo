@@ -92,8 +92,8 @@ static void populateRelayAndSwitchState(JsonDocument& doc) {
   modes["2"] = hw::gpio::isLandAutoMode(2) ? "auto" : "manual";
   modes["3"] = hw::gpio::isLandAutoMode(3) ? "auto" : "manual";
 
-  const bool pumpWater = hw::gpio::getRelayState(3);
-  const bool pumpFertilizer = hw::gpio::getRelayState(4);
+  const bool pumpWater = hw::gpio::getRelayState(4);       // relay5 (GPIO 3)
+  const bool pumpFertilizer = hw::gpio::getRelayState(5);  // relay6 (GPIO 4)
   JsonObject relays = doc["relays_state"].to<JsonObject>();
   relays["irrigation_slot_1"] = hw::gpio::getRelayState(0);
   relays["irrigation_slot_2"] = hw::gpio::getRelayState(1);

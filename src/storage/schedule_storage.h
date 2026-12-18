@@ -13,7 +13,7 @@ struct WateringSchedule {
   uint8_t minute;
   uint32_t durationSeconds;
   uint8_t daysMask;  // Bit 0 = Senin .. Bit 6 = Minggu (1..7 -> bit 0..6)
-  uint8_t pumpId;    // 1 = Valve Air (relay4), 2 = Valve Pupuk (relay5)
+  uint8_t pumpId;    // 1 = Valve Air (relay5), 2 = Valve Pupuk (relay6)
   uint8_t valveId;   // 1..3 = Valve Lahan 1..3 (relay1..3)
 };
 

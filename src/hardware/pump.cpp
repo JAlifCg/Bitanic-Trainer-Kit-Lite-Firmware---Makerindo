@@ -4,8 +4,8 @@
 
 namespace hw::pump {
 
-static constexpr uint8_t kRelayAirIndex = 3;    // relay4 (index 3)
-static constexpr uint8_t kRelayPupukIndex = 4;  // relay5 (index 4)
+static constexpr uint8_t kRelayAirIndex = 4;    // relay5 (index 4, GPIO 3)
+static constexpr uint8_t kRelayPupukIndex = 5;  // relay6 (index 5, GPIO 4)
 
 const char* sourceToString(WaterSource source) {
   switch (source) {
