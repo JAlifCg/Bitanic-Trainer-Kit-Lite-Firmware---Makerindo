@@ -27,10 +27,11 @@ constexpr const char* kWifiApPassword = "";           // Kosong = AP terbuka, at
 constexpr const char* kWifiPrefsNamespace = "wifi-config";
 constexpr uint32_t kWifiConnectTimeoutMs = 20000UL;
 
-// MQTT Broker (sesuaikan host & kredensial lokal sebelum upload ke ESP32)
+// MQTT Broker (sesuaikan kredensial unit di /etc/mosquitto/passwd sebelum upload ke ESP32)
 constexpr const char* kMqttTopicPrefix = "bitanic";
-constexpr const char* kMqttBrokerHost = "103.117.56.32";
-constexpr uint16_t kMqttBrokerPort = 1883;
+constexpr const char* kMqttBrokerHost = "lms.bitanic.id";
+constexpr uint16_t kMqttBrokerPort = 8883;
+constexpr bool kMqttUseTls = true;
 constexpr const char* kMqttUsername = "";
 constexpr const char* kMqttPassword = "";
 constexpr uint32_t kMqttReconnectIntervalMs = 5000UL;

@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <cstring>
 
 #include "config/config.h"
@@ -46,7 +47,10 @@ struct PendingEvent {
 };
 
 static WiFiClient s_wifiClient;
-static PubSubClient s_mqttClient(s_wifiClient);
+static WiFiClientSecure s_wifiSecureClient;
+static PubSubClient s_mqttClient(config::kMqttUseTls
+                                     ? static_cast<Client&>(s_wifiSecureClient)
+                                     : static_cast<Client&>(s_wifiClient));
 
 static char s_topicStatus[kTopicBufSize] = {};
 static char s_topicTelemetry[kTopicBufSize] = {};
@@ -568,6 +572,9 @@ void init() {
   snprintf(s_lwtPayload, sizeof(s_lwtPayload),
            "{\"device_id\":\"%s\",\"status\":\"offline\"}", config::kDeviceId);
 
+  if (config::kMqttUseTls) {
+    s_wifiSecureClient.setInsecure();
+  }
   s_mqttClient.setServer(config::kMqttBrokerHost, config::kMqttBrokerPort);
   s_mqttClient.setBufferSize(2048);
   s_mqttClient.setCallback(onMqttMessage);
