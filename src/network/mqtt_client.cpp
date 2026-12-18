@@ -174,7 +174,9 @@ static void publishTelemetryNow() {
 
   char buf[640];
   serializeJson(doc, buf, sizeof(buf));
-  s_mqttClient.publish(s_topicTelemetry, buf, false);
+  const bool ok = s_mqttClient.publish(s_topicTelemetry, buf, false);
+  Serial.printf("[MQTT] Publish telemetry (%s): %s\n", ok ? "OK" : "GAGAL",
+                buf);
 }
 
 static void publishScheduleStatusNow() {
@@ -211,7 +213,10 @@ static void publishCommandAckNow(const PendingCommandAck& ack) {
 
   char buf[640];
   serializeJson(doc, buf, sizeof(buf));
-  s_mqttClient.publish(s_topicAck, buf, false);
+  const bool ok = s_mqttClient.publish(s_topicAck, buf, false);
+  Serial.printf("[MQTT] Kirim ACK (%s): cmd=%s relay=%s ok=%d state=%d\n",
+                ok ? "OK" : "GAGAL", ack.commandId, ack.relayKey, ack.ok,
+                ack.state);
 }
 
 static void publishScheduleAckNow(const PendingScheduleAck& ack) {
@@ -459,6 +464,7 @@ static void handleScheduleUpdatePayload(const char* payload,
 }
 
 static void onMqttMessage(char* topic, byte* payload, unsigned int length) {
+  Serial.printf("[MQTT] Terima pesan [%s] (%u bytes)\n", topic, length);
   if (strcmp(topic, s_topicCommand) == 0) {
     handleWebCommandPayload(reinterpret_cast<const char*>(payload), length);
   } else if (strcmp(topic, s_topicScheduleUpdate) == 0) {
