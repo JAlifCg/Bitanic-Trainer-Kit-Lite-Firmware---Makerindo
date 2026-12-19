@@ -5,12 +5,19 @@
 namespace config {
 
 // Device Identity (SAMAKAN persis dengan serial_number / code unit di Web LMS Bitanic)
-constexpr const char* kDeviceId = "ESP32S3_001";
+constexpr const char* kDeviceId = "BTK-LMS-V2-002";  // Format: BTK-LMS-V2-XXXX (4 digit unik per unit)
 constexpr const char* kFirmwareVersion = "1.3.0";
 
-// Relay Logic (verified Active-HIGH from reference main.cpp & PC817+BC547 schematic)
-constexpr uint8_t kRelayActiveLevel = HIGH;
-constexpr uint8_t kRelayInactiveLevel = LOW;
+// Relay Logic per channel (true = Active-HIGH, false = Active-LOW)
+// Index: [0]=Relay 1, [1]=Relay 2, [2]=Relay 3, [3]=Relay 4, [4]=Relay 5, [5]=Relay 6
+constexpr bool kRelayActiveHigh[6] = {
+    true,   // Relay 1 (GPIO 13, Valve Lahan 1)
+    true,   // Relay 2 (GPIO 12, Valve Lahan 2)
+    true,   // Relay 3 (GPIO 11, Valve Lahan 3)
+    true,   // Relay 4 (GPIO 10, Idle / Unused)
+    false,  // Relay 5 (GPIO 3,  Valve Air + Pompa)
+    false   // Relay 6 (GPIO 4,  Valve Pupuk + Pompa)
+};
 
 // Irrigation Interlock & Safety Limits
 constexpr uint32_t kInterlockDelayMs = 1000UL;        // 1 second between land valve & pump/source valve
@@ -22,8 +29,8 @@ constexpr uint32_t kMaxWateringDurationSec = 1800UL;  // 30 minutes safety cap
 constexpr long kUtcOffsetSeconds = 7L * 3600L;
 
 // MakerindoWiFiManager
-constexpr const char* kWifiApName = "Bitanic-Smart-Irrigation";
-constexpr const char* kWifiApPassword = "";           // Kosong = AP terbuka, atau isi 8..63 karakter
+constexpr const char* kWifiApName = "Trainer-Kit-BTK-LMS-V2-002";
+constexpr const char* kWifiApPassword = "123456789!";           // Kosong = AP terbuka, atau isi 8..63 karakter
 constexpr const char* kWifiPrefsNamespace = "wifi-config";
 constexpr uint32_t kWifiConnectTimeoutMs = 20000UL;
 
@@ -32,8 +39,8 @@ constexpr const char* kMqttTopicPrefix = "bitanic";
 constexpr const char* kMqttBrokerHost = "lms.bitanic.id";
 constexpr uint16_t kMqttBrokerPort = 8883;
 constexpr bool kMqttUseTls = true;
-constexpr const char* kMqttUsername = "";
-constexpr const char* kMqttPassword = "";
+constexpr const char* kMqttUsername = "bitanic_device";
+constexpr const char* kMqttPassword = "GKKJ30YDmgCRo2BeTfQ3";
 constexpr uint32_t kMqttReconnectIntervalMs = 5000UL;
 constexpr uint32_t kStatusHeartbeatMs = 15000UL;
 constexpr uint32_t kTelemetryIntervalMs = 10000UL;

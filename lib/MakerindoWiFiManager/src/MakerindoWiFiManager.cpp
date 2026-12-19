@@ -13,19 +13,19 @@ const char PORTAL_PAGE[] PROGMEM = R"HTML(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b4565">
-  <title>Pengaturan Wi-Fi | MAKERINDO</title>
+  <meta name="theme-color" content="#14532d">
+  <title>Pengaturan Wi-Fi | Trainer Kit Setup</title>
   <style>
     :root {
       color-scheme: light;
-      --navy: #0b4565;
-      --blue: #167eaa;
-      --cyan: #39b9d6;
-      --ink: #18364a;
-      --muted: #718797;
-      --line: #e2edf2;
+      --navy: #14532d;
+      --blue: #16a34a;
+      --cyan: #22c55e;
+      --ink: #143622;
+      --muted: #5e7a68;
+      --line: #dcfce7;
       --paper: #ffffff;
-      --canvas: #f2f8fb;
+      --canvas: #f0fdf4;
       --success: #16845b;
       --danger: #b94343;
     }
@@ -36,8 +36,8 @@ const char PORTAL_PAGE[] PROGMEM = R"HTML(
       padding: 30px 16px;
       color: var(--ink);
       background:
-        radial-gradient(ellipse at 14% 5%, #d9f2f8 0, transparent 35%),
-        radial-gradient(ellipse at 100% 90%, #e0eef8 0, transparent 36%),
+        radial-gradient(ellipse at 14% 5%, #dcfce7 0, transparent 35%),
+        radial-gradient(ellipse at 100% 90%, #e6f9ed 0, transparent 36%),
         var(--canvas);
       font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     }
@@ -65,7 +65,7 @@ const char PORTAL_PAGE[] PROGMEM = R"HTML(
       overflow: hidden;
       padding: 27px 28px 25px;
       color: white;
-      background: linear-gradient(125deg, #0b4565 0%, #117ba4 67%, #25a8c6 100%);
+      background: linear-gradient(125deg, #14532d 0%, #15803d 67%, #22c55e 100%);
     }
     .hero::after {
       position: absolute;
@@ -78,9 +78,9 @@ const char PORTAL_PAGE[] PROGMEM = R"HTML(
       content: "";
       transform: rotate(35deg);
     }
-    .eyebrow { margin: 0 0 8px; color: #a9e9f5; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    .eyebrow { margin: 0 0 8px; color: #bbf7d0; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
     h1 { position: relative; z-index: 1; margin: 0; font-size: clamp(25px, 7vw, 31px); letter-spacing: -.04em; }
-    .hero p:last-child { position: relative; z-index: 1; margin: 9px 0 0; color: #d8f2f7; font-size: 14px; line-height: 1.6; }
+    .hero p:last-child { position: relative; z-index: 1; margin: 9px 0 0; color: #dcfce7; font-size: 14px; line-height: 1.6; }
     .content { padding: 25px 28px 27px; }
     .section-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .section-title h2 { margin: 0; font-size: 14px; }
@@ -100,8 +100,8 @@ const char PORTAL_PAGE[] PROGMEM = R"HTML(
       cursor: pointer;
       transition: border-color .15s, background .15s, transform .15s;
     }
-    .network:hover { border-color: #85c9db; transform: translateY(-1px); }
-    .network.selected { border-color: var(--blue); background: #effaff; box-shadow: 0 0 0 2px rgba(22,126,170,.09); }
+    .network:hover { border-color: #86efac; transform: translateY(-1px); }
+    .network.selected { border-color: var(--blue); background: #f0fdf4; box-shadow: 0 0 0 2px rgba(22,163,74,.12); }
     .wifi-icon { width: 21px; height: 21px; color: var(--blue); flex: none; }
     .network-copy { min-width: 0; flex: 1; }
     .network-name { overflow: hidden; font-size: 13px; font-weight: 720; text-overflow: ellipsis; white-space: nowrap; }
@@ -141,7 +141,7 @@ const char PORTAL_PAGE[] PROGMEM = R"HTML(
       border: 0;
       border-radius: 12px;
       color: #fff;
-      background: linear-gradient(105deg, #0e648d, #159ec0);
+      background: linear-gradient(105deg, #15803d, #22c55e);
       box-shadow: 0 8px 18px rgba(17,126,164,.2);
       font: inherit;
       font-size: 14px;
@@ -153,7 +153,7 @@ const char PORTAL_PAGE[] PROGMEM = R"HTML(
     .submit:disabled { cursor: wait; filter: grayscale(.25); opacity: .75; transform: none; }
     .status { display: none; margin-top: 14px; padding: 12px 13px; border-radius: 11px; font-size: 12px; line-height: 1.55; }
     .status.visible { display: block; }
-    .status.info { color: #155778; background: #e9f7fc; }
+    .status.info { color: #166534; background: #dcfce7; }
     .status.success { color: #116646; background: #e9f7f0; }
     .status.error { color: #a43838; background: #fff0ef; }
     .footer { padding: 15px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; text-align: center; }
@@ -169,23 +169,15 @@ const char PORTAL_PAGE[] PROGMEM = R"HTML(
 </head>
 <body>
   <main class="shell">
-    <div class="brand" aria-label="MAKERINDO">
-      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
-        <path d="M32 3 57 17v30L32 61 7 47V17L32 3Z" fill="none" stroke="#167eaa" stroke-width="3"/>
-        <path d="M32 8 52 19v24L32 55 12 43V20L32 8Z" fill="#0b4565"/>
-        <path d="m14 34 10 0 7-13 5 23 6-22 5 12h7" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5"/>
-        <circle cx="32" cy="3" r="3" fill="#39b9d6"/><circle cx="57" cy="17" r="3" fill="#39b9d6"/>
-        <circle cx="57" cy="47" r="3" fill="#39b9d6"/><circle cx="32" cy="61" r="3" fill="#39b9d6"/>
-        <circle cx="7" cy="47" r="3" fill="#39b9d6"/><circle cx="7" cy="17" r="3" fill="#39b9d6"/>
-      </svg>
-      <div><div class="brand-name">MAKERINDO</div><div class="brand-caption">BUILD · CREATE · CONNECT</div></div>
+    <div class="brand" aria-label="Trainer Kit Setup">
+      <div><div class="brand-name">Trainer Kit Setup</div><div class="brand-caption">SMART IRRIGATION · WI-FI PORTAL</div></div>
     </div>
 
     <section class="card">
       <header class="hero">
         <p class="eyebrow">ESP32-S3 · Wi-Fi Setup</p>
         <h1>Hubungkan perangkat</h1>
-        <p>Pilih jaringan Wi-Fi dan masukkan kata sandi untuk menghubungkan perangkat MAKERINDO kamu.</p>
+        <p>Pilih jaringan Wi-Fi dan masukkan kata sandi untuk menghubungkan perangkat Trainer Kit kamu.</p>
       </header>
       <div class="content">
         <div class="section-title">
@@ -211,7 +203,7 @@ const char PORTAL_PAGE[] PROGMEM = R"HTML(
         </form>
         <div class="status" id="status" role="status" aria-live="polite"></div>
       </div>
-      <footer class="footer"><span class="pulse"></span>Portal lokal aman · <strong>MAKERINDO</strong></footer>
+      <footer class="footer"><span class="pulse"></span>Portal lokal aman · <strong>Trainer Kit Setup</strong></footer>
     </section>
   </main>
   <script>

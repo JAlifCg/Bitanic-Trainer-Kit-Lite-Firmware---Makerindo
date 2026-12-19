@@ -25,7 +25,8 @@ static uint32_t s_buzzerPhaseStartMs = 0;
 void initAllSafe() {
   for (uint8_t i = 0; i < kRelayCount; ++i) {
     pinMode(relayPins[i], OUTPUT);
-    digitalWrite(relayPins[i], config::kRelayInactiveLevel);
+    const uint8_t inactiveLevel = config::kRelayActiveHigh[i] ? LOW : HIGH;
+    digitalWrite(relayPins[i], inactiveLevel);
     s_relayStates[i] = false;
   }
 
@@ -60,8 +61,9 @@ void setRelay(uint8_t relayIndex, bool enabled) {
   portENTER_CRITICAL(&s_gpioMux);
   s_relayStates[relayIndex] = enabled;
   portEXIT_CRITICAL(&s_gpioMux);
-  digitalWrite(relayPins[relayIndex],
-               enabled ? config::kRelayActiveLevel : config::kRelayInactiveLevel);
+  const uint8_t level =
+      (enabled == config::kRelayActiveHigh[relayIndex]) ? HIGH : LOW;
+  digitalWrite(relayPins[relayIndex], level);
 }
 
 bool getRelayState(uint8_t relayIndex) {
